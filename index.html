@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>Halloween Man Prototype</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f8f3df;
+      --panel: rgba(18, 18, 26, 0.76);
+      --line: rgba(248, 243, 223, 0.22);
+      --pumpkin: #ff8a24;
+      --mist: #9bd9ff;
+      --danger: #e94964;
+      --grass: #62c27a;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: none;
+      user-select: none;
+    }
+
+    html,
+    body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: #0d0f18;
+      color: var(--ink);
+      font-family: ui-rounded, "Hiragino Maru Gothic ProN", "Hiragino Sans", system-ui, sans-serif;
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+
+    .game-shell {
+      position: relative;
+      width: min(100vw, 1360px);
+      height: min(100vh, 765px);
+      background: #0d0f18;
+      overflow: hidden;
+    }
+
+    @media (max-aspect-ratio: 16 / 9) {
+      .game-shell {
+        width: 100vw;
+        height: 56.25vw;
+      }
+    }
+
+    @media (min-aspect-ratio: 16 / 9) {
+      .game-shell {
+        width: 177.78vh;
+        height: 100vh;
+      }
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: #0d0f18;
+    }
+
+    .hud {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      pointer-events: none;
+    }
+
+    .badge,
+    .status {
+      min-height: 38px;
+      padding: 8px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+      backdrop-filter: blur(14px);
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 0;
+      white-space: nowrap;
+    }
+
+    .status {
+      max-width: min(520px, 64vw);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: right;
+    }
+
+    .touch-controls {
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      bottom: 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      pointer-events: none;
+    }
+
+    .cluster {
+      display: flex;
+      gap: 12px;
+      pointer-events: auto;
+    }
+
+    .control {
+      width: clamp(58px, 9vw, 86px);
+      height: clamp(58px, 9vw, 86px);
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(248, 243, 223, 0.28);
+      border-radius: 8px;
+      background: rgba(18, 18, 26, 0.66);
+      color: var(--ink);
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.24);
+      backdrop-filter: blur(12px);
+      font-size: clamp(24px, 3.8vw, 34px);
+      font-weight: 900;
+    }
+
+    .control[data-active="true"] {
+      background: rgba(255, 138, 36, 0.78);
+      border-color: rgba(255, 232, 130, 0.9);
+      transform: translateY(2px);
+    }
+
+    .jump {
+      width: clamp(74px, 12vw, 104px);
+      height: clamp(74px, 12vw, 104px);
+      color: #1a1010;
+      background: rgba(255, 232, 130, 0.86);
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 22px;
+      pointer-events: none;
+    }
+
+    .message {
+      width: min(520px, 88vw);
+      padding: 18px 20px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(12, 13, 20, 0.78);
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.36);
+      backdrop-filter: blur(16px);
+      text-align: center;
+      opacity: 0;
+      transform: translateY(10px);
+      transition: opacity 160ms ease, transform 160ms ease;
+    }
+
+    .message[data-show="true"] {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .message h1 {
+      margin: 0 0 8px;
+      color: #ffe882;
+      font-size: clamp(28px, 5vw, 46px);
+      line-height: 1;
+      letter-spacing: 0;
+    }
+
+    .message p {
+      margin: 0;
+      color: rgba(248, 243, 223, 0.86);
+      font-size: clamp(14px, 2.1vw, 18px);
+      font-weight: 700;
+      line-height: 1.55;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+      .control {
+        opacity: 0.7;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="game-shell" aria-label="Halloween Man side scrolling game">
+    <canvas id="game" width="1280" height="720"></canvas>
+    <div class="hud" aria-hidden="true">
+      <div class="badge">HALLOWEEN MAN</div>
+      <div class="status" id="status">← → / A D で移動、Space でジャンプ</div>
+    </div>
+    <div class="touch-controls" aria-hidden="true">
+      <div class="cluster">
+        <button class="control" data-key="left" type="button">←</button>
+        <button class="control" data-key="right" type="button">→</button>
+      </div>
+      <button class="control jump" data-key="jump" type="button">↑</button>
+    </div>
+    <div class="overlay" aria-live="polite">
+      <section class="message" id="message">
+        <h1 id="messageTitle">Ready?</h1>
+        <p id="messageBody">ゴールの月まで走れ。敵に当たったらリトライ。</p>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const canvas = document.querySelector("#game");
+    const ctx = canvas.getContext("2d");
+    const statusEl = document.querySelector("#status");
+    const message = document.querySelector("#message");
+    const messageTitle = document.querySelector("#messageTitle");
+    const messageBody = document.querySelector("#messageBody");
+    const controls = document.querySelectorAll(".control");
+
+    const W = canvas.width;
+    const H = canvas.height;
+    const gravity = 0.72;
+    const keys = { left: false, right: false, jump: false };
+    const world = {
+      width: 4300,
+      goalX: 4050,
+      platforms: [
+        { x: 0, y: 646, w: 1020, h: 74 },
+        { x: 1140, y: 610, w: 650, h: 110 },
+        { x: 1980, y: 640, w: 760, h: 80 },
+        { x: 2900, y: 604, w: 520, h: 116 },
+        { x: 3580, y: 646, w: 760, h: 74 },
+        { x: 820, y: 490, w: 190, h: 26 },
+        { x: 1680, y: 462, w: 220, h: 26 },
+        { x: 2520, y: 500, w: 210, h: 26 },
+        { x: 3260, y: 430, w: 230, h: 26 }
+      ],
+      enemies: [
+        { x: 620, y: 592, w: 48, h: 54, min: 420, max: 880, speed: 1.35, dir: 1 },
+        { x: 1320, y: 556, w: 48, h: 54, min: 1200, max: 1720, speed: 1.75, dir: -1 },
+        { x: 2240, y: 586, w: 48, h: 54, min: 2040, max: 2680, speed: 1.45, dir: 1 },
+        { x: 3090, y: 550, w: 48, h: 54, min: 2950, max: 3370, speed: 1.8, dir: -1 },
+        { x: 3740, y: 592, w: 48, h: 54, min: 3620, max: 4180, speed: 1.55, dir: 1 }
+      ],
+      bats: [
+        { x: 1460, y: 335, phase: 0 },
+        { x: 2780, y: 360, phase: 1.8 },
+        { x: 3540, y: 300, phase: 3.4 }
+      ]
+    };
+
+    const player = {
+      x: 90,
+      y: 520,
+      w: 46,
+      h: 74,
+      vx: 0,
+      vy: 0,
+      grounded: false,
+      facing: 1,
+      alive: true,
+      won: false,
+      invuln: 0
+    };
+
+    let cameraX = 0;
+    let time = 0;
+    let canJump = true;
+
+    function resetGame(text) {
+      player.x = 90;
+      player.y = 520;
+      player.vx = 0;
+      player.vy = 0;
+      player.grounded = false;
+      player.facing = 1;
+      player.alive = true;
+      player.won = false;
+      player.invuln = 50;
+      cameraX = 0;
+      setMessage("Ready?", text || "ゴールの月まで走れ。敵に当たったらリトライ。", true);
+      setTimeout(() => {
+        if (player.alive && !player.won) setMessage("", "", false);
+      }, 1100);
+    }
+
+    function setMessage(title, body, show) {
+      messageTitle.textContent = title;
+      messageBody.textContent = body;
+      message.dataset.show = String(show);
+    }
+
+    function rectsOverlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function landOnPlatforms(entity) {
+      entity.grounded = false;
+      for (const p of world.platforms) {
+        const wasAbove = entity.y + entity.h - entity.vy <= p.y + 2;
+        if (rectsOverlap(entity, p) && entity.vy >= 0 && wasAbove) {
+          entity.y = p.y - entity.h;
+          entity.vy = 0;
+          entity.grounded = true;
+        }
+      }
+    }
+
+    function update() {
+      time += 1 / 60;
+      if (player.invuln > 0) player.invuln--;
+
+      if (player.alive && !player.won) {
+        const target = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+        player.vx += target * 0.72;
+        player.vx *= player.grounded ? 0.82 : 0.9;
+        player.vx = Math.max(-6.6, Math.min(6.6, player.vx));
+        if (target !== 0) player.facing = target;
+
+        if (keys.jump && canJump && player.grounded) {
+          player.vy = -15.4;
+          player.grounded = false;
+          canJump = false;
+        }
+        if (!keys.jump) canJump = true;
+
+        player.vy += gravity;
+        player.vy = Math.min(player.vy, 18);
+        player.x += player.vx;
+        player.y += player.vy;
+        player.x = Math.max(10, Math.min(world.width - player.w, player.x));
+        landOnPlatforms(player);
+
+        if (player.y > H + 180) lose("闇に落ちた。画面をタップか Space で再挑戦。");
+
+        for (const enemy of world.enemies) {
+          enemy.x += enemy.speed * enemy.dir;
+          if (enemy.x < enemy.min || enemy.x > enemy.max) enemy.dir *= -1;
+          if (player.invuln === 0 && rectsOverlap(player, enemy)) {
+            lose("敵にぶつかった。画面をタップか Space で再挑戦。");
+          }
+        }
+
+        for (const bat of world.bats) {
+          const hitbox = {
+            x: bat.x + Math.sin(time * 1.6 + bat.phase) * 82 - 32,
+            y: bat.y + Math.sin(time * 2.4 + bat.phase) * 24 - 16,
+            w: 64,
+            h: 32
+          };
+          if (player.invuln === 0 && rectsOverlap(player, hitbox)) {
+            lose("コウモリに当たった。画面をタップか Space で再挑戦。");
+          }
+        }
+
+        if (player.x + player.w > world.goalX) {
+          player.won = true;
+          player.vx = 0;
+          setMessage("Goal!", "ハロウィンマン、月のゲートに到着。Space またはタップで最初から。", true);
+        }
+      }
+
+      cameraX += (Math.max(0, Math.min(world.width - W, player.x - 380)) - cameraX) * 0.11;
+      statusEl.textContent = `距離 ${Math.floor(player.x)} / ${world.goalX}`;
+    }
+
+    function lose(text) {
+      player.alive = false;
+      player.vx = 0;
+      player.vy = 0;
+      setMessage("Try Again", text, true);
+    }
+
+    function drawSky() {
+      const gradient = ctx.createLinearGradient(0, 0, 0, H);
+      gradient.addColorStop(0, "#12152a");
+      gradient.addColorStop(0.54, "#24223a");
+      gradient.addColorStop(1, "#16191f");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.save();
+      ctx.translate(-cameraX * 0.2, 0);
+      for (let i = 0; i < 80; i++) {
+        const x = (i * 179) % (world.width + 300);
+        const y = 36 + (i * 73) % 290;
+        const r = 1 + (i % 3) * 0.8;
+        ctx.fillStyle = i % 5 === 0 ? "rgba(255,232,130,0.9)" : "rgba(248,243,223,0.75)";
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      drawMoon(world.goalX + 70 - cameraX * 0.46, 130, 66);
+      drawHills(0.34, "#202d38", 560, 110);
+      drawHills(0.52, "#26332f", 610, 92);
+    }
+
+    function drawMoon(x, y, r) {
+      ctx.save();
+      ctx.shadowColor = "rgba(255,232,130,0.5)";
+      ctx.shadowBlur = 24;
+      ctx.fillStyle = "#ffe882";
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalCompositeOperation = "source-over";
+      ctx.fillStyle = "rgba(189, 161, 98, 0.22)";
+      for (const spot of [[-20, -12, 10], [16, 18, 15], [22, -22, 7]]) {
+        ctx.beginPath();
+        ctx.arc(x + spot[0], y + spot[1], spot[2], 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawHills(speed, color, base, height) {
+      ctx.save();
+      ctx.translate(-cameraX * speed, 0);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(-200, H);
+      for (let x = -200; x < world.width + 400; x += 220) {
+        ctx.quadraticCurveTo(x + 110, base - height - ((x / 220) % 2) * 42, x + 220, base);
+      }
+      ctx.lineTo(world.width + 400, H);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawPlatforms() {
+      for (const p of world.platforms) {
+        const x = Math.round(p.x - cameraX);
+        ctx.fillStyle = "#283326";
+        ctx.fillRect(x, p.y, p.w, p.h);
+        ctx.fillStyle = "#5bb96f";
+        ctx.fillRect(x, p.y, p.w, 12);
+        ctx.fillStyle = "rgba(255,232,130,0.12)";
+        for (let i = 14; i < p.w; i += 42) {
+          ctx.fillRect(x + i, p.y + 18, 18, 5);
+        }
+      }
+    }
+
+    function drawGoal() {
+      const x = world.goalX - cameraX;
+      ctx.save();
+      ctx.translate(x, 0);
+      ctx.strokeStyle = "#ffe882";
+      ctx.lineWidth = 10;
+      ctx.beginPath();
+      ctx.moveTo(0, 644);
+      ctx.lineTo(0, 410);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(255,232,130,0.9)";
+      ctx.beginPath();
+      ctx.moveTo(8, 418);
+      ctx.lineTo(110, 456);
+      ctx.lineTo(8, 494);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#1a1010";
+      ctx.font = "bold 22px system-ui, sans-serif";
+      ctx.fillText("GOAL", 24, 463);
+      ctx.restore();
+    }
+
+    function drawEnemy(enemy) {
+      const x = enemy.x - cameraX;
+      const y = enemy.y;
+      ctx.save();
+      ctx.translate(x + enemy.w / 2, y + enemy.h / 2);
+      ctx.scale(enemy.dir, 1);
+      ctx.fillStyle = "#e94964";
+      ctx.beginPath();
+      ctx.roundRect(-24, -18, 48, 42, 8);
+      ctx.fill();
+      ctx.fillStyle = "#1a1010";
+      ctx.fillRect(-14, -4, 8, 8);
+      ctx.fillRect(7, -4, 8, 8);
+      ctx.strokeStyle = "#1a1010";
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(-10, 14);
+      ctx.lineTo(0, 20);
+      ctx.lineTo(10, 14);
+      ctx.stroke();
+      ctx.fillStyle = "#ffe882";
+      ctx.beginPath();
+      ctx.moveTo(-22, -16);
+      ctx.lineTo(-12, -34);
+      ctx.lineTo(-3, -16);
+      ctx.moveTo(22, -16);
+      ctx.lineTo(12, -34);
+      ctx.lineTo(3, -16);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBat(bat) {
+      const x = bat.x + Math.sin(time * 1.6 + bat.phase) * 82 - cameraX;
+      const y = bat.y + Math.sin(time * 2.4 + bat.phase) * 24;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.fillStyle = "#141016";
+      ctx.beginPath();
+      ctx.arc(0, 0, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#1f1a26";
+      ctx.beginPath();
+      ctx.moveTo(-8, -2);
+      ctx.quadraticCurveTo(-42, -28, -66, 6);
+      ctx.quadraticCurveTo(-36, 0, -8, 16);
+      ctx.moveTo(8, -2);
+      ctx.quadraticCurveTo(42, -28, 66, 6);
+      ctx.quadraticCurveTo(36, 0, 8, 16);
+      ctx.fill();
+      ctx.fillStyle = "#ffe882";
+      ctx.fillRect(-5, -4, 3, 3);
+      ctx.fillRect(3, -4, 3, 3);
+      ctx.restore();
+    }
+
+    function drawPlayer() {
+      const x = Math.round(player.x - cameraX);
+      const y = Math.round(player.y);
+      const blink = player.invuln > 0 && Math.floor(player.invuln / 5) % 2 === 0;
+      if (blink) return;
+
+      ctx.save();
+      ctx.translate(x + player.w / 2, y + player.h / 2);
+      ctx.scale(player.facing, 1);
+
+      ctx.fillStyle = "#17111f";
+      ctx.beginPath();
+      ctx.moveTo(-24, -5);
+      ctx.quadraticCurveTo(-32, 19, -19, 35);
+      ctx.lineTo(19, 35);
+      ctx.quadraticCurveTo(32, 19, 24, -5);
+      ctx.quadraticCurveTo(0, 8, -24, -5);
+      ctx.fill();
+
+      ctx.fillStyle = "#3b2550";
+      ctx.beginPath();
+      ctx.roundRect(-19, -7, 38, 43, 10);
+      ctx.fill();
+
+      ctx.fillStyle = "#ffb35c";
+      ctx.beginPath();
+      ctx.moveTo(-17, -4);
+      ctx.lineTo(0, 11);
+      ctx.lineTo(17, -4);
+      ctx.lineTo(12, 7);
+      ctx.lineTo(0, 15);
+      ctx.lineTo(-12, 7);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#ffe882";
+      for (const starY of [7, 21]) {
+        ctx.save();
+        ctx.translate(0, starY);
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const r = i % 2 === 0 ? 5 : 2.4;
+          const a = -Math.PI / 2 + i * Math.PI / 5;
+          ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      ctx.fillStyle = "#f2efe3";
+      ctx.fillRect(-16, 28, 11, 8);
+      ctx.fillRect(5, 28, 11, 8);
+      ctx.fillStyle = "#ff8a24";
+      ctx.fillRect(-16, 36, 11, 7);
+      ctx.fillRect(5, 36, 11, 7);
+      ctx.fillStyle = "#f2efe3";
+      ctx.fillRect(-16, 43, 11, 5);
+      ctx.fillRect(5, 43, 11, 5);
+      ctx.fillStyle = "#15121c";
+      ctx.beginPath();
+      ctx.roundRect(-21, 45, 18, 8, 4);
+      ctx.roundRect(3, 45, 20, 8, 4);
+      ctx.fill();
+
+      ctx.fillStyle = "#ff8a24";
+      ctx.beginPath();
+      ctx.ellipse(0, -28, 24, 22, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(96, 42, 18, 0.6)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, -49);
+      ctx.quadraticCurveTo(-7, -28, 0, -7);
+      ctx.moveTo(0, -49);
+      ctx.quadraticCurveTo(7, -28, 0, -7);
+      ctx.stroke();
+      ctx.fillStyle = "#2c1a10";
+      ctx.beginPath();
+      ctx.moveTo(-13, -33);
+      ctx.lineTo(-5, -25);
+      ctx.lineTo(-15, -23);
+      ctx.moveTo(13, -33);
+      ctx.lineTo(5, -25);
+      ctx.lineTo(15, -23);
+      ctx.fill();
+      ctx.fillStyle = "#ffe882";
+      ctx.beginPath();
+      ctx.moveTo(-12, -15);
+      ctx.lineTo(0, -9);
+      ctx.lineTo(13, -15);
+      ctx.lineTo(8, -7);
+      ctx.lineTo(-6, -7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "#62c27a";
+      ctx.fillRect(-4, -56, 8, 12);
+      ctx.restore();
+    }
+
+    function draw() {
+      drawSky();
+      drawGoal();
+      drawPlatforms();
+      for (const bat of world.bats) drawBat(bat);
+      for (const enemy of world.enemies) drawEnemy(enemy);
+      drawPlayer();
+    }
+
+    function loop() {
+      update();
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    function handleRestart() {
+      if (!player.alive || player.won) resetGame("ゴールの月まで走れ。敵に当たったらリトライ。");
+    }
+
+    window.addEventListener("keydown", (event) => {
+      if (event.code === "ArrowLeft" || event.code === "KeyA") keys.left = true;
+      if (event.code === "ArrowRight" || event.code === "KeyD") keys.right = true;
+      if (event.code === "Space" || event.code === "ArrowUp" || event.code === "KeyW") {
+        keys.jump = true;
+        handleRestart();
+      }
+    });
+
+    window.addEventListener("keyup", (event) => {
+      if (event.code === "ArrowLeft" || event.code === "KeyA") keys.left = false;
+      if (event.code === "ArrowRight" || event.code === "KeyD") keys.right = false;
+      if (event.code === "Space" || event.code === "ArrowUp" || event.code === "KeyW") keys.jump = false;
+    });
+
+    for (const button of controls) {
+      const key = button.dataset.key;
+      const set = (value) => {
+        keys[key] = value;
+        button.dataset.active = String(value);
+        if (key === "jump" && value) handleRestart();
+      };
+      button.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        button.setPointerCapture(event.pointerId);
+        set(true);
+      });
+      button.addEventListener("pointerup", () => set(false));
+      button.addEventListener("pointercancel", () => set(false));
+      button.addEventListener("pointerleave", () => set(false));
+    }
+
+    canvas.addEventListener("pointerdown", () => handleRestart());
+    resetGame();
+    loop();
+  </script>
+</body>
+</html>
